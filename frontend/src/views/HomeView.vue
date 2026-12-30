@@ -386,7 +386,7 @@ const BUILTIN_PRESETS = {
       lineSpacingSigma: 1,
       fontSizeSigma: 1,
       wordSpacingSigma: 2,
-      perturbXSigma: 1,
+      perturbXSigma: 2,
       perturbYSigma: 1,
       perturbThetaSigma: 0.05,
       wordSpacing: 2,
