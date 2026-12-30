@@ -778,6 +778,27 @@ def handwrite_with_page_breaks(text, template):
     )
 
 
+def add_page_numbers(images, template):
+    body_font = template.get_font()
+    footer_height = min(template.get_bottom_margin(), body_font.size * 2)
+    number_font = body_font.font_variant(
+        size=max(1, min(body_font.size * 3 // 5, footer_height * 3 // 4))
+    )
+    fill = template.get_fill()
+
+    for page_number, image in enumerate(images, start=1):
+        label = str(page_number)
+        left, top, right, bottom = number_font.getbbox(label)
+        ink = Image.new("L", (right - left, bottom - top))
+        ImageDraw.Draw(ink).text((-left, -top), label, fill=255, font=number_font)
+        ink = ink.crop(ink.getbbox())
+        ink.thumbnail((image.width, footer_height), Image.Resampling.LANCZOS)
+        x = (image.width - ink.width) // 2
+        y = image.height - footer_height + (footer_height - ink.height) // 2
+        image.paste(fill, (x, y), ink)
+        yield image
+
+
 def handle_exceptions(f):
     @wraps(f)
     async def decorated_function(*args, **kwargs):
@@ -928,34 +949,10 @@ async def generate_handwriting_impl(
             },
             status_code=500,
         )
-    # 如果存在height和width，就创建一个新的背景图     todo
-    # height=int(data["height"]),
-    # width=int(data["width"]),
-
-    # 如果用户提供了宽度和高度，创建一个新的笔记本背景图像
+    background_image_obj = None
     if "width" in data and "height" in data:
-        report_progress("prepare_background", "正在创建背景图", 20)
-        line_spacing = int(data.get("line_spacing", 30))
-        top_margin = int(data.get("top_margin", 0))
-        bottom_margin = int(data.get("bottom_margin", 0))
-        left_margin = int(data.get("left_margin", 0))
-        right_margin = int(data.get("right_margin", 0))
         width = int(data["width"])
         height = int(data["height"])
-        font_size = int(data.get("font_size", 0))
-        isUnderlined = data.get("isUnderlined", False)
-        background_image_obj = create_notebook_image(
-            width,
-            height,
-            line_spacing,
-            top_margin,
-            bottom_margin,
-            left_margin,
-            right_margin,
-            font_size,
-            isUnderlined,
-        )
-
     else:
         # 否则使用用户上传的背景图像
         report_progress("prepare_background", "正在读取背景图", 20)
@@ -985,6 +982,36 @@ async def generate_handwriting_impl(
             return JSONResponse(
                 {"status": "error", "message": "Invalid image format"}, status_code=400
             )
+
+        width, height = background_image_obj.size
+
+    font_size = int(data["font_size"])
+    line_spacing = int(data["line_spacing"])
+    top_margin = int(data["top_margin"])
+    bottom_margin = int(data["bottom_margin"])
+    show_page_numbers = data["show_page_numbers"]
+    if show_page_numbers:
+        available = height - top_margin - line_spacing
+        if available < 2:
+            return JSONResponse(
+                {"status": "error", "message": "page_number_space"},
+                status_code=400,
+            )
+        bottom_margin = max(bottom_margin, min(available, max(2, font_size // 2)))
+
+    if background_image_obj is None:
+        report_progress("prepare_background", "正在创建背景图", 20)
+        background_image_obj = create_notebook_image(
+            width,
+            height,
+            line_spacing,
+            top_margin,
+            bottom_margin,
+            int(data["left_margin"]),
+            int(data["right_margin"]),
+            font_size,
+            data["isUnderlined"],
+        )
 
     text_to_generate = data["text"]
 
@@ -1045,7 +1072,7 @@ async def generate_handwriting_impl(
             font_bytes = font_file
         else:
             font_bytes = await font_file.read()
-        font = ImageFont.truetype(io.BytesIO(font_bytes), size=int(data["font_size"]))
+        font = ImageFont.truetype(io.BytesIO(font_bytes), size=font_size)
     else:
         report_progress("prepare_font", "正在读取系统字体", 30)
         font_option = data["font_option"]
@@ -1060,7 +1087,7 @@ async def generate_handwriting_impl(
                 font_content = f.read()
             # 通过 io.BytesIO 创建一个 BytesIO 对象，然后使用 ImageFont.truetype 从字节中加载字体
             font = ImageFont.truetype(
-                io.BytesIO(font_content), size=int(data["font_size"])
+                io.BytesIO(font_content), size=font_size
             )
         else:
             return JSONResponse(
@@ -1074,13 +1101,13 @@ async def generate_handwriting_impl(
     template = Template(
         background=background_image_obj,
         font=font,
-        line_spacing=int(data["line_spacing"]),  # + int(data["font_size"])
+        line_spacing=line_spacing,
         # fill=ast.literal_eval(data["fill"])[:3],  # Ignore the alpha value
         # fill=(0),#如果feel是只有一个颜色的话那么在改变墨水的时候会导致R变化而GB不变化,颜色会变红 9.17
         left_margin=int(data["left_margin"]),
         top_margin=int(data["top_margin"]),
         right_margin=int(data["right_margin"]) - int(data["word_spacing"]) * 2,
-        bottom_margin=int(data["bottom_margin"]),
+        bottom_margin=bottom_margin,
         word_spacing=int(data["word_spacing"]),
         line_spacing_sigma=int(data["line_spacing_sigma"]),  # 行间距随机扰动
         font_size_sigma=int(data["font_size_sigma"]),  # 字体大小随机扰动
@@ -1106,13 +1133,13 @@ async def generate_handwriting_impl(
         ink_depth_sigma=float(data["ink_depth_sigma"]),  # 墨水深度随机扰动
     )
 
-    # 创建一个BytesIO对象，用于保存.zip文件的内容
+    report_progress("rendering", "正在生成手写图像", 45)
+    images = handwrite_with_page_breaks(text_to_generate, template)
+    if show_page_numbers:
+        images = add_page_numbers(images, template)
+
     logger.info(f"data[pdf_save]: {data['pdf_save']}")
     if not data["pdf_save"] == "true":
-        report_progress("rendering", "正在生成手写图像", 45)
-        # handwrite() 返回惰性 map 对象，只做文本排版（毫秒级），
-        # 真正的 CPU 密集渲染在下方 for 循环消费 images 时才触发
-        images = handwrite_with_page_breaks(text_to_generate, template)
         logger.info("handwrite initial images generated successfully")
         # 创建项目内的临时目录，避免使用系统临时目录
         project_temp_base = "./temp"
@@ -1227,9 +1254,6 @@ async def generate_handwriting_impl(
         from pdf import generate_pdf
 
         temp_pdf_file_path = None  # 初始化变量
-        report_progress("rendering", "正在生成手写图像", 45)
-        # handwrite() 返回惰性 map 对象，CPU 密集渲染在 generate_pdf 内部消费时才触发
-        images = handwrite_with_page_breaks(text_to_generate, template)
         try:
             report_progress("packaging", "正在导出PDF文件", 92)
             # generate_pdf 会消费惰性 images，渲染在此函数内完成
