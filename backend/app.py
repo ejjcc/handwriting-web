@@ -1654,6 +1654,14 @@ def get_version():
     return JSONResponse({"version": app_version})
 
 
+@app.get("/api/default_preset")
+def get_default_preset():
+    return JSONResponse(
+        {"preset": os.getenv("HANDWRITING_DEFAULT_PRESET", "").strip()},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 def mysql_operation(image_data):
     # cursor = current_app.cnx.cursor()
     # username = session["username"]

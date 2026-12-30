@@ -461,6 +461,7 @@ export default {
       //字体下拉选框
       selectedOption: '1',  // 当前选中的选项
       selectedPreset: '',
+      defaultPreset: '',
       builtinPresets: BUILTIN_PRESETS,
       options: '',  // 下拉选项
       isLoading: false, //7.6
@@ -559,13 +560,28 @@ export default {
       this.appVersion = '';
     });
 
-    this.$http.get('/api/fonts_info').then(response => {
+    const defaultPresetRequest = this.$http.get('/api/default_preset')
+      .then(response => response.data?.preset)
+      .catch(() => '');
+
+    this.$http.get('/api/fonts_info').then(async response => {
       this.options = response.data.map((font, index) => {
         return { value: String(index + 1), text: font };
       });
       const selected = this.builtinPresets[this.selectedPreset];
       if (selected && !this.applyPresetFont(selected.fontName)) {
         this.clearSelectedPreset();
+      }
+
+      const defaultPreset = await defaultPresetRequest;
+      if (!Object.keys(this.builtinPresets).includes(defaultPreset)) return;
+      this.defaultPreset = defaultPreset;
+
+      const hasLocalLayout = this.selectedPreset || this.backgroundImage
+        || localStorage.getItem('myPreset') !== null
+        || this.localStorageItems.some(key => key !== 'text' && localStorage.getItem(key) !== null);
+      if (!hasLocalLayout) {
+        this.applyPresetSettings(defaultPreset);
       }
     }).catch(error => {
       if (error.response && error.response.data) {
@@ -991,6 +1007,18 @@ export default {
       localStorage.setItem('selectedFontFileName', JSON.stringify(''));
       return true;
     },
+    applyPresetSettings(presetKey) {
+      const preset = this.builtinPresets[presetKey];
+      if (!preset || !this.applyPresetFont(preset.fontName)) return false;
+
+      Object.entries(preset.values).forEach(([key, value]) => {
+        this[key] = value;
+        localStorage.setItem(key, JSON.stringify(value));
+      });
+      this.selectedPreset = presetKey;
+      localStorage.setItem('selectedPreset', JSON.stringify(presetKey));
+      return true;
+    },
     applyPreset(event) {
       const presetKey = event.target.value;
       const preset = this.builtinPresets[presetKey];
@@ -1008,7 +1036,7 @@ export default {
         return;
       }
 
-      if (!this.applyPresetFont(preset.fontName)) {
+      if (!this.applyPresetSettings(presetKey)) {
         event.target.value = this.selectedPreset;
         this.$swal.fire({
           icon: 'error',
@@ -1016,13 +1044,6 @@ export default {
         });
         return;
       }
-
-      Object.entries(preset.values).forEach(([key, value]) => {
-        this[key] = value;
-        localStorage.setItem(key, JSON.stringify(value));
-      });
-      this.selectedPreset = presetKey;
-      localStorage.setItem('selectedPreset', JSON.stringify(this.selectedPreset));
 
       this.$swal.fire({
         icon: 'success',
@@ -1707,6 +1728,7 @@ export default {
       this.selectedImageFileName = '';
       this.selectedOption = '1';
       this.clearSelectedPreset();
+      this.applyPresetSettings(this.defaultPreset);
       this.previewImage = "/default1.webp";
     },
     loadPreset() {
