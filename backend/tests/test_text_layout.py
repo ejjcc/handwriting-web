@@ -1,12 +1,13 @@
 import unittest
+from pathlib import Path
 from collections import defaultdict
 from unittest.mock import call, patch
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 from handright import Template
 import handright._core as handright_core
 
-from app import apply_right_align, handwrite_with_page_breaks
+from app import add_page_numbers, apply_right_align, handwrite_with_page_breaks
 
 
 class FakeFont:
@@ -134,6 +135,35 @@ class TextLayoutTest(unittest.TestCase):
         lines = draft_lines(apply_right_align(">>>" + content, template), template)
 
         self.assertEqual([line.lstrip("　") for line in lines], [content])
+
+    def test_page_numbers_are_centered_and_continuous_across_page_breaks(self):
+        font_path = Path(__file__).resolve().parents[1] / "font_assets" / "云烟体.ttf"
+        font = ImageFont.truetype(str(font_path), size=24)
+        template = Template(
+            background=Image.new("RGB", (200, 130), "white"),
+            font=font,
+            line_spacing=35,
+            top_margin=10,
+            bottom_margin=40,
+        )
+        pages = list(handwrite_with_page_breaks("一\n二\n三\n---\n四", template))
+        self.assertEqual(len(pages), 3)
+        numbered = add_page_numbers((page.copy() for page in pages), template)
+        for page_number, (original, page) in enumerate(zip(pages, numbered, strict=True), 1):
+            changes = ImageChops.difference(original, page).convert("L")
+            left, top, right, bottom = changes.getbbox()
+            self.assertLessEqual(abs(left + right - page.width), 1)
+            self.assertLessEqual(abs(top + bottom - (2 * page.height - 40)), 1)
+
+            glyph = Image.new("L", (30, 30))
+            ImageDraw.Draw(glyph).text(
+                (0, 0), str(page_number), font=font.font_variant(size=14),
+                fill=255, anchor="lt",
+            )
+            self.assertEqual(
+                changes.crop(changes.getbbox()).tobytes(),
+                glyph.crop(glyph.getbbox()).tobytes(),
+            )
 
     @patch("app.handwrite")
     def test_manual_page_breaks_render_each_chunk(self, handwrite_mock):

@@ -186,6 +186,11 @@
             <input type="checkbox" id="optionEnglishSpacing" v-model="enableEnglishSpacing" data-testid="english-spacing-toggle" />
             <label for="optionEnglishSpacing">{{ $t('message.enableEnglishSpacing') }}</label>
           </div>
+
+          <div class="hw-field hw-field-checkbox">
+            <input type="checkbox" id="optionPageNumbers" v-model="showPageNumbers" data-testid="page-numbers-toggle" />
+            <label for="optionPageNumbers">{{ $t('message.showPageNumbers') }}</label>
+          </div>
         </section>
 
         <section class="hw-section">
@@ -502,7 +507,8 @@ export default {
       localStorageItems: ['text', 'fontFile', 'fontSize', 'lineSpacing', 'fill', 'width', 'height', 'marginTop', 'marginBottom', 'marginLeft', 'marginRight', 'selectedFontFileName', 'selectedOption', 'lineSpacingSigma', 'fontSizeSigma', 'wordSpacingSigma', 'perturbXSigma', 'perturbYSigma', 'perturbThetaSigma', 'wordSpacing', 'strikethrough_length_sigma', 'strikethrough_angle_sigma', 'strikethrough_width_sigma', 'strikethrough_probability', 'strikethrough_width', 'ink_depth_sigma', 'isUnderlined', 'enableEnglishSpacing'],
       // 这些项在 created() 里统一从 localStorage 还原。
       // workspaceColumns 没有配 watcher：拖动过程中每帧都写一次不值得，改成收手时才落盘
-      persistentUiItems: ['enableFullPreview', 'workspaceColumns'],
+      showPageNumbers: true,
+      persistentUiItems: ['enableFullPreview', 'workspaceColumns', 'showPageNumbers'],
     };
   },
   created() {
@@ -901,6 +907,9 @@ export default {
         localStorage.setItem('enableEnglishSpacing', JSON.stringify(newVal));
       },
       deep: true
+    },
+    showPageNumbers(newVal) {
+      localStorage.setItem('showPageNumbers', JSON.stringify(newVal));
     },
     enableFullPreview(newVal) {
       localStorage.setItem('enableFullPreview', JSON.stringify(newVal));
@@ -1570,6 +1579,7 @@ export default {
       formData.append("ink_depth_sigma", this.ink_depth_sigma);
       formData.append("pdf_save", pdf_save.toString());
       formData.append("isUnderlined", this.isUnderlined.toString());
+      formData.append("show_page_numbers", this.showPageNumbers.toString());
       formData.append("enableEnglishSpacing", this.enableEnglishSpacing.toString());
       
       // 根据环境与按钮决定是否启用多页预览
@@ -1657,7 +1667,9 @@ export default {
           }
         } else {
           // 如果没有从服务器收到响应
-          this.errorMessage = error.message || '网络错误，请稍后再试';
+          this.errorMessage = error.message === 'page_number_space'
+            ? this.$t('message.pageNumberSpace')
+            : error.message || '网络错误，请稍后再试';
           this.message = '';
           this.uploadMessage = '';
         }
@@ -1721,6 +1733,7 @@ export default {
       this.ink_depth_sigma = 30;
       this.isUnderlined = true;
       this.enableEnglishSpacing = false;
+      this.showPageNumbers = true;
       this.errorMessage = '';
       this.message = '';
       this.uploadMessage = '';

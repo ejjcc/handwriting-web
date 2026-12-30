@@ -22,6 +22,19 @@ test.describe("预设与设置存取", () => {
     await expect(page.getByTestId("text-input")).toHaveValue("测试正文");
   });
 
+  test("页码默认开启，关闭后刷新仍然有效，重置可以恢复", async ({ page }) => {
+    await openHome(page);
+    const pageNumbers = page.getByTestId("page-numbers-toggle");
+
+    await expect(pageNumbers).toBeChecked();
+    await pageNumbers.uncheck();
+    await page.reload();
+    await expect(pageNumbers).not.toBeChecked();
+
+    await page.getByTestId("reset-settings-btn").click();
+    await expect(pageNumbers).toBeChecked();
+  });
+
   test("内置预设：一键套用小字加下划线（云烟体）", async ({ page }) => {
     await openHome(page);
     const presetSelect = page.getByTestId("builtin-preset-select");
