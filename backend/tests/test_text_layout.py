@@ -136,7 +136,7 @@ class TextLayoutTest(unittest.TestCase):
 
         self.assertEqual([line.lstrip("　") for line in lines], [content])
 
-    def test_page_numbers_are_centered_and_continuous_across_page_breaks(self):
+    def test_page_numbers_match_body_font_and_stay_centered_across_page_breaks(self):
         font_path = Path(__file__).resolve().parents[1] / "font_assets" / "云烟体.ttf"
         font = ImageFont.truetype(str(font_path), size=24)
         template = Template(
@@ -157,7 +157,7 @@ class TextLayoutTest(unittest.TestCase):
 
             glyph = Image.new("L", (30, 30))
             ImageDraw.Draw(glyph).text(
-                (0, 0), str(page_number), font=font.font_variant(size=14),
+                (0, 0), str(page_number), font=font,
                 fill=255, anchor="lt",
             )
             self.assertEqual(

@@ -779,11 +779,8 @@ def handwrite_with_page_breaks(text, template):
 
 
 def add_page_numbers(images, template):
-    body_font = template.get_font()
-    footer_height = min(template.get_bottom_margin(), body_font.size * 2)
-    number_font = body_font.font_variant(
-        size=max(1, min(body_font.size * 3 // 5, footer_height * 3 // 4))
-    )
+    number_font = template.get_font()
+    footer_height = min(template.get_bottom_margin(), number_font.size * 2)
     fill = template.get_fill()
 
     for page_number, image in enumerate(images, start=1):
@@ -992,12 +989,13 @@ async def generate_handwriting_impl(
     show_page_numbers = data["show_page_numbers"]
     if show_page_numbers:
         available = height - top_margin - line_spacing
-        if available < 2:
+        minimum_footer = max(2, font_size)
+        if available < minimum_footer:
             return JSONResponse(
                 {"status": "error", "message": "page_number_space"},
                 status_code=400,
             )
-        bottom_margin = max(bottom_margin, min(available, max(2, font_size // 2)))
+        bottom_margin = max(bottom_margin, minimum_footer)
 
     if background_image_obj is None:
         report_progress("prepare_background", "正在创建背景图", 20)
