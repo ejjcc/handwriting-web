@@ -33,8 +33,9 @@ jobs:
   # macOS」这两条路径都不去启动对应的 runner —— macOS 的计费倍率是 Linux 的 10 倍。
   resolve-tag:
     if: >-
-      github.event_name == 'workflow_dispatch'
-      || github.event.workflow_run.conclusion == 'success'
+      github.repository == '14790897/handwriting-web'
+      && (github.event_name == 'workflow_dispatch'
+          || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}

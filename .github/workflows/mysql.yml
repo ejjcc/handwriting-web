@@ -6,9 +6,11 @@ on:
       - main
     paths:
       - 'mysql/**'
+      - ".github/workflows/mysql.yml"
     
 jobs:
   push_to_registry:
+    if: github.repository == '14790897/handwriting-web'
     name: Push mysql Docker image to Docker Hub
     runs-on: ubuntu-latest
     steps:
